@@ -1,0 +1,74 @@
+name: Build SD card image (Debian)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dosfstools e2fsprogs fdisk xz-utils curl
+
+      - name: Download files from release v1.0
+        run: |
+          BASE="https://github.com/${{ github.repository }}/releases/download/v1.0"
+          curl -fL -o Image "$BASE/Image"
+          curl -fL -o msm8917-samsung-j2y18lte.dtb "$BASE/msm8917-samsung-j2y18lte.dtb"
+          curl -fL -o rootfs.tar.xz "$BASE/rootfs.tar.xz"
+          ls -l
+
+      - name: Create empty image with 2 partitions (256 MB FAT32 + ext4)
+        run: |
+          truncate -s 4400M sdcard.img
+          printf 'label: dos\nstart=2048, size=256MiB, type=c\ntype=83\n' | sfdisk sdcard.img
+          sfdisk -l sdcard.img
+          LOOP=$(sudo losetup -fP --show sdcard.img)
+          echo "LOOP=$LOOP" >> $GITHUB_ENV
+          sudo mkfs.vfat -F 32 -n BOOT ${LOOP}p1
+          sudo mkfs.ext4 -F -L rootfs ${LOOP}p2
+
+      - name: Copy kernel and device tree to partition 1
+        run: |
+          mkdir -p boot
+          sudo mount ${LOOP}p1 boot
+          sudo cp Image msm8917-samsung-j2y18lte.dtb boot/
+          ls -l boot
+          sudo umount boot
+
+      - name: Extract Debian to partition 2
+        run: |
+          mkdir -p root
+          sudo mount ${LOOP}p2 root
+          sudo tar -xJpf rootfs.tar.xz --numeric-owner -C root
+          # If the tar had one top folder (like rootfs/), move its contents up
+          if [ ! -e root/bin ] && [ ! -e root/usr ]; then
+            TOP=$(sudo ls root | grep -v lost+found | head -n1)
+            echo "Moving contents of $TOP up"
+            sudo sh -c "cd root/$TOP && mv * .[!.]* .. 2>/dev/null; true"
+            sudo rmdir "root/$TOP" || true
+          fi
+          # U-Boot starts init=/init. Make sure it exists.
+          if [ ! -e root/init ]; then
+            echo "No /init found, linking to /sbin/init"
+            sudo ln -s /sbin/init root/init
+          fi
+          ls -la root | head -40
+          df -h root
+          sudo umount root
+          sudo losetup -d $LOOP
+
+      - name: Compress image
+        run: |
+          mkdir out
+          xz -T0 -3 -c sdcard.img > out/j2pro-debian-sdcard.img.xz
+          ls -lh out
+
+      - name: Upload result
+        uses: actions/upload-artifact@v4
+        with:
+          name: j2pro-debian-sdcard
+          path: out/
+          compression-level: 0
