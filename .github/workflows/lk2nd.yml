@@ -5,14 +5,15 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - name: Install tools
         run: |
           sudo apt-get update
           sudo apt-get install -y gcc-arm-none-eabi device-tree-compiler \
             python3 python3-pip swig libfdt-dev git make
-          pip3 install pylibfdt
+          sudo apt-get install -y python3-libfdt || \
+            pip3 install --break-system-packages -U packaging setuptools pylibfdt || true
 
       - name: Download lk2nd source
         run: git clone --depth 1 https://github.com/msm8916-mainline/lk2nd.git
