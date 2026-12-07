@@ -21,9 +21,12 @@
 	compatible = "samsung,j2y18lte", "qcom,msm8917";
 	chassis-type = "handset";
 
-	/* From downstream QCDT: platform 303 (MSM8917), board 8, revisions 0-4 */
+	/*
+	 * Downstream QCDT: platform 303 (MSM8917), board 8, revisions 0-4.
+	 * lk2nd log on this phone: (303/0x00010000/0x00010008/0)
+	 */
 	qcom,msm-id = <303 0>;
-	qcom,board-id = <8 0>, <8 1>, <8 2>, <8 3>, <8 4>;
+	qcom,board-id = <0x10008 0>, <8 0>, <8 4>, <0x10008 4>;
 
 	aliases {
 		mmc0 = &sdhc_1;
