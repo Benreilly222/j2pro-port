@@ -15,65 +15,56 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential bc bison flex libssl-dev \
             libelf-dev device-tree-compiler cpio gzip busybox-static \
-            python3 git
+            python3 git curl
 
-      - name: Download kernel source (msm89x7 mainline)
-        run: git clone --depth 1 https://github.com/msm89x7-mainline/linux.git kernel
-
-      - name: Add J2 Pro device tree
+      - name: Download J2 Pro kernel (udaravima j2y18lte-7.1.3)
         run: |
-          cp msm8917-samsung-j2y18lte.dts kernel/arch/arm64/boot/dts/qcom/
-          echo 'dtb-$(CONFIG_ARCH_QCOM) += msm8917-samsung-j2y18lte.dtb' >> kernel/arch/arm64/boot/dts/qcom/Makefile
+          git clone --depth 1 -b j2y18lte-7.1.3 https://github.com/udaravima/linux.git kernel
+          ls kernel/arch/arm64/boot/dts/qcom/ | grep j2y18lte
 
-      - name: Check device tree first (fast)
+      - name: Download J2 Pro config files
         run: |
-          cd kernel
-          make defconfig
-          make qcom/msm8917-samsung-j2y18lte.dtb
+          git clone --depth 1 https://github.com/udaravima/j2y18lte-linux.git j2y
+          curl -fL -o pmos.config \
+            "https://gitlab.postmarketos.org/postmarketOS/pmaports/-/raw/main/device/testing/linux-postmarketos-qcom-msm89x7/config-postmarketos-qcom-msm89x7.aarch64" \
+            || echo "pmaports config download failed, will use defconfig"
 
       - name: Configure kernel
         run: |
           cd kernel
-          for opt in PINCTRL_MSM8917 MSM_GCC_8917 QCOM_SMD_RPM REGULATOR_QCOM_SMD_RPM \
-                     MMC_SDHCI_MSM FB_SIMPLE DRM_SIMPLEDRM FRAMEBUFFER_CONSOLE \
-                     DRM_FBDEV_EMULATION KEYBOARD_GPIO INPUT_PM8941_PWRKEY \
-                     BLK_DEV_INITRD DEVTMPFS DEVTMPFS_MOUNT PSTORE PSTORE_RAM PSTORE_CONSOLE; do
+          if [ -s ../pmos.config ]; then
+            cp ../pmos.config .config
+          else
+            make defconfig
+          fi
+          cat ../j2y/config/kernel-j2y18lte.config.fragment >> .config
+          for opt in DRM_MSM DRM_PANEL_MSM8916_GENERATED DRM_PANEL_SAMSUNG_EA8061S_AMS498QV01 DRM_SIMPLEDRM \
+                     FRAMEBUFFER_CONSOLE KEYBOARD_GPIO INPUT_PM8941_PWRKEY \
+                     BLK_DEV_INITRD DEVTMPFS DEVTMPFS_MOUNT PSTORE PSTORE_RAM \
+                     PSTORE_CONSOLE USB_CONFIGFS USB_CONFIGFS_RNDIS; do
             ./scripts/config -e $opt
           done
           make olddefconfig
+          grep -E "EA8061S|CONFIG_DRM_MSM=|PINCTRL_MSM8917|GCC_8917" .config
 
-      - name: Build kernel (takes 20-40 minutes)
+      - name: Build kernel (takes 15-40 minutes)
         run: |
           cd kernel
-          make -j$(nproc) Image.gz
+          make -j$(nproc) Image.gz qcom/msm8917-samsung-j2y18lte.dtb
 
-      - name: Make test initramfs
+      - name: Make test initramfs (USB shell + screen text)
         run: |
-          mkdir -p initramfs/bin initramfs/dev initramfs/proc initramfs/sys
+          mkdir -p initramfs/bin initramfs/sbin initramfs/dev initramfs/proc \
+                   initramfs/sys initramfs/run initramfs/tmp initramfs/root
           cp /bin/busybox initramfs/bin/busybox
-          cat > initramfs/init <<'EOF'
+          ln -s busybox initramfs/bin/sh
+          cp j2y/initramfs/init initramfs/root/j2y-init
+          cat > initramfs/init <<'EOT'
           #!/bin/busybox sh
           /bin/busybox --install -s /bin
-          mount -t proc proc /proc
-          mount -t sysfs sys /sys
-          mount -t devtmpfs dev /dev
-          clear > /dev/tty0
-          for i in 1 2 3 4 5; do
-            echo "" > /dev/tty0
-          done
-          echo "  ==============================" > /dev/tty0
-          echo "   LINUX BOOTED ON J2 PRO !!!" > /dev/tty0
-          echo "  ==============================" > /dev/tty0
-          echo "" > /dev/tty0
-          uname -a > /dev/tty0
-          echo "" > /dev/tty0
-          echo "Storage:" > /dev/tty0
-          cat /proc/partitions | head -8 > /dev/tty0
-          while true; do
-            sleep 5
-          done
-          EOF
-          chmod +x initramfs/init
+          exec /bin/sh /root/j2y-init
+          EOT
+          chmod +x initramfs/init initramfs/root/j2y-init
           cd initramfs
           find . | cpio -o -H newc | gzip > ../initramfs.gz
 
@@ -82,22 +73,22 @@ jobs:
           mkdir out
           cat kernel/arch/arm64/boot/Image.gz \
               kernel/arch/arm64/boot/dts/qcom/msm8917-samsung-j2y18lte.dtb > Image.gz-dtb
-          cat > mkboot.py <<'EOF'
+          cat > mkboot.py <<'EOT'
           import struct, hashlib
           kernel = open("Image.gz-dtb", "rb").read()
           ramdisk = open("initramfs.gz", "rb").read()
           page = 2048
           base = 0x80000000
-          cmdline = b"console=tty0 loglevel=8 ignore_loglevel panic=0 clk_ignore_unused pd_ignore_unused"
+          cmdline = b"console=tty0 fbcon=nodefer loglevel=7"
           sha = hashlib.sha1()
           for blob in (kernel, ramdisk, b""):
               sha.update(blob)
               sha.update(struct.pack("<I", len(blob)))
           header = b"ANDROID!" + struct.pack("<10I",
-              len(kernel), base + 0x80000,
-              len(ramdisk), base + 0x4000000,
-              0, base + 0xF00000,
-              base + 0x3E00000, page, 0, 0)
+              len(kernel), base + 0x00080000,
+              len(ramdisk), base + 0x02400000,
+              0, base + 0x00F00000,
+              base + 0x02200000, page, 0, 0)
           header += b"\0" * 16
           header += cmdline.ljust(512, b"\0")
           header += sha.digest().ljust(32, b"\0")
@@ -106,7 +97,7 @@ jobs:
               return b + b"\0" * ((page - len(b) % page) % page)
           open("out/boot.img", "wb").write(pad(header) + pad(kernel) + pad(ramdisk))
           print("boot.img ready")
-          EOF
+          EOT
           python3 mkboot.py
           cp kernel/arch/arm64/boot/dts/qcom/msm8917-samsung-j2y18lte.dtb out/
           ls -l out
