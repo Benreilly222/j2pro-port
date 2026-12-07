@@ -52,6 +52,20 @@
 	};
 
 	reserved-memory {
+		/* Samsung debug/log buffers (stock cmdline sec_dbg / sec_log) */
+		sec_debug_mem: sec-debug@85000000 {
+			reg = <0x0 0x85000000 0x0 0x200000>;
+			no-map;
+		};
+
+		ramoops@85200000 {
+			compatible = "ramoops";
+			reg = <0x0 0x85200000 0x0 0x200000>;
+			console-size = <0x100000>;
+			record-size = <0x40000>;
+			pmsg-size = <0x40000>;
+		};
+
 		framebuffer@a8001000 {
 			reg = <0x0 0xa8001000 0x0 0x17c000>;
 			no-map;
