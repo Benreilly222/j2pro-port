@@ -15,8 +15,13 @@ jobs:
           sudo apt-get install -y python3-libfdt || \
             pip3 install --break-system-packages -U packaging setuptools pylibfdt || true
 
-      - name: Download lk2nd source
-        run: git clone --depth 1 https://github.com/msm8916-mainline/lk2nd.git
+      - name: Download lk2nd source with J2 Pro support (PR 790)
+        run: |
+          git clone https://github.com/msm8916-mainline/lk2nd.git
+          cd lk2nd
+          git fetch origin pull/790/head:j2y18lte
+          git checkout j2y18lte
+          git log -1 --oneline
 
       - name: Build lk2nd for MSM8917 (msm8952 target)
         run: |
