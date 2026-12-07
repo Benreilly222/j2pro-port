@@ -15,7 +15,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential bc bison flex libssl-dev \
             libelf-dev device-tree-compiler cpio gzip busybox-static \
-            mkbootimg git
+            python3 git
 
       - name: Download kernel source (msm89x7 mainline)
         run: git clone --depth 1 https://github.com/msm89x7-mainline/linux.git kernel
@@ -82,12 +82,32 @@ jobs:
           mkdir out
           cat kernel/arch/arm64/boot/Image.gz \
               kernel/arch/arm64/boot/dts/qcom/msm8917-samsung-j2y18lte.dtb > Image.gz-dtb
-          mkbootimg --kernel Image.gz-dtb --ramdisk initramfs.gz \
-            --base 0x80000000 --kernel_offset 0x00008000 \
-            --ramdisk_offset 0x01000000 --tags_offset 0x00000100 \
-            --pagesize 2048 \
-            --cmdline "console=tty0 earlycon clk_ignore_unused pd_ignore_unused" \
-            -o out/boot.img
+          cat > mkboot.py <<'EOF'
+          import struct, hashlib
+          kernel = open("Image.gz-dtb", "rb").read()
+          ramdisk = open("initramfs.gz", "rb").read()
+          page = 2048
+          base = 0x80000000
+          cmdline = b"console=tty0 earlycon clk_ignore_unused pd_ignore_unused"
+          sha = hashlib.sha1()
+          for blob in (kernel, ramdisk, b""):
+              sha.update(blob)
+              sha.update(struct.pack("<I", len(blob)))
+          header = b"ANDROID!" + struct.pack("<10I",
+              len(kernel), base + 0x8000,
+              len(ramdisk), base + 0x1000000,
+              0, base + 0xF00000,
+              base + 0x100, page, 0, 0)
+          header += b"\0" * 16
+          header += cmdline.ljust(512, b"\0")
+          header += sha.digest().ljust(32, b"\0")
+          header += b"\0" * 1024
+          def pad(b):
+              return b + b"\0" * ((page - len(b) % page) % page)
+          open("out/boot.img", "wb").write(pad(header) + pad(kernel) + pad(ramdisk))
+          print("boot.img ready")
+          EOF
+          python3 mkboot.py
           cp kernel/arch/arm64/boot/dts/qcom/msm8917-samsung-j2y18lte.dtb out/
           ls -l out
 
