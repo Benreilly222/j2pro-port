@@ -37,7 +37,7 @@ jobs:
           for opt in PINCTRL_MSM8917 MSM_GCC_8917 QCOM_SMD_RPM REGULATOR_QCOM_SMD_RPM \
                      MMC_SDHCI_MSM FB_SIMPLE DRM_SIMPLEDRM FRAMEBUFFER_CONSOLE \
                      DRM_FBDEV_EMULATION KEYBOARD_GPIO INPUT_PM8941_PWRKEY \
-                     BLK_DEV_INITRD DEVTMPFS DEVTMPFS_MOUNT; do
+                     BLK_DEV_INITRD DEVTMPFS DEVTMPFS_MOUNT PSTORE PSTORE_RAM PSTORE_CONSOLE; do
             ./scripts/config -e $opt
           done
           make olddefconfig
@@ -88,16 +88,16 @@ jobs:
           ramdisk = open("initramfs.gz", "rb").read()
           page = 2048
           base = 0x80000000
-          cmdline = b"console=tty0 earlycon clk_ignore_unused pd_ignore_unused"
+          cmdline = b"console=tty0 loglevel=8 ignore_loglevel panic=0 clk_ignore_unused pd_ignore_unused"
           sha = hashlib.sha1()
           for blob in (kernel, ramdisk, b""):
               sha.update(blob)
               sha.update(struct.pack("<I", len(blob)))
           header = b"ANDROID!" + struct.pack("<10I",
-              len(kernel), base + 0x8000,
-              len(ramdisk), base + 0x1000000,
+              len(kernel), base + 0x80000,
+              len(ramdisk), base + 0x4000000,
               0, base + 0xF00000,
-              base + 0x100, page, 0, 0)
+              base + 0x3E00000, page, 0, 0)
           header += b"\0" * 16
           header += cmdline.ljust(512, b"\0")
           header += sha.digest().ljust(32, b"\0")
