@@ -1,0 +1,259 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Samsung Galaxy J2 Pro 2018 (SM-J250F, j2y18lte) - DRAFT v1
+ *
+ * Values below were read from the stock/LineageOS downstream device tree
+ * ("Samsung J2Y18LTE MEA OPEN PROJECT Rev04", msm-id 303, board-id 8/4).
+ * Goal of v1: boot to a console with display (simple-framebuffer from
+ * lk2nd's splash), eMMC, microSD, buttons and USB networking (SSH).
+ * Touch, charger (SM5703), sensors, Wi-Fi, modem and audio come later.
+ */
+
+/dts-v1/;
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/linux-event-codes.h>
+#include "msm8917.dtsi"
+#include "pm8937.dtsi"
+
+/ {
+	model = "Samsung Galaxy J2 Pro (2018)";
+	compatible = "samsung,j2y18lte", "qcom,msm8917";
+	chassis-type = "handset";
+
+	/*
+	 * Downstream QCDT: platform 303 (MSM8917), board 8, revisions 0-4.
+	 * lk2nd log on this phone: (303/0x00010000/0x00010008/0)
+	 */
+	qcom,msm-id = <303 0>;
+	qcom,board-id = <0x10008 0>, <8 0>, <8 4>, <0x10008 4>;
+
+	aliases {
+		mmc0 = &sdhc_1;
+		mmc1 = &sdhc_2;
+	};
+
+	chosen {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		stdout-path = "framebuffer0";
+
+		/* lk2nd log: splash 540x960, stride 1620, 3 bytes per pixel */
+		framebuffer0: framebuffer@a8001000 {
+			compatible = "simple-framebuffer";
+			reg = <0x0 0xa8001000 0x0 (540 * 960 * 3)>;
+			width = <540>;
+			height = <960>;
+			stride = <(540 * 3)>;
+			format = "r8g8b8";
+		};
+	};
+
+	reserved-memory {
+		framebuffer@a8001000 {
+			reg = <0x0 0xa8001000 0x0 0x17c000>;
+			no-map;
+		};
+	};
+
+	gpio-keys {
+		compatible = "gpio-keys";
+
+		pinctrl-0 = <&gpio_keys_default>;
+		pinctrl-names = "default";
+
+		/* downstream: home_key gpio 128, volume_up gpio 127, active low */
+		key-home {
+			label = "Home";
+			gpios = <&tlmm 128 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_HOMEPAGE>;
+			wakeup-source;
+			debounce-interval = <15>;
+		};
+
+		key-volume-up {
+			label = "Volume Up";
+			gpios = <&tlmm 127 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_VOLUMEUP>;
+			debounce-interval = <15>;
+		};
+	};
+};
+
+/* Volume Down is the PMIC RESIN key on Samsung MSM8917 phones */
+&pm8937_resin {
+	linux,code = <KEY_VOLUMEDOWN>;
+	status = "okay";
+};
+
+&rpm_requests {
+	regulators-0 {
+		compatible = "qcom,rpm-pm8937-regulators";
+
+		/* Voltages copied from downstream rpm-regulator nodes */
+		pm8937_s1: s1 {
+			regulator-min-microvolt = <1000000>;
+			regulator-max-microvolt = <1225000>;
+		};
+
+		pm8937_s3: s3 {
+			regulator-min-microvolt = <1300000>;
+			regulator-max-microvolt = <1300000>;
+		};
+
+		pm8937_s4: s4 {
+			regulator-min-microvolt = <2050000>;
+			regulator-max-microvolt = <2050000>;
+		};
+
+		pm8937_l2: l2 {
+			regulator-min-microvolt = <1200000>;
+			regulator-max-microvolt = <1200000>;
+		};
+
+		pm8937_l5: l5 {
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1800000>;
+		};
+
+		pm8937_l6: l6 {
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1800000>;
+		};
+
+		pm8937_l7: l7 {
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1800000>;
+		};
+
+		pm8937_l8: l8 {
+			regulator-min-microvolt = <2850000>;
+			regulator-max-microvolt = <2900000>;
+		};
+
+		pm8937_l9: l9 {
+			regulator-min-microvolt = <3000000>;
+			regulator-max-microvolt = <3300000>;
+		};
+
+		pm8937_l10: l10 {
+			regulator-min-microvolt = <2800000>;
+			regulator-max-microvolt = <3000000>;
+		};
+
+		pm8937_l11: l11 {
+			regulator-min-microvolt = <2950000>;
+			regulator-max-microvolt = <2950000>;
+			regulator-allow-set-load;
+			regulator-system-load = <200000>;
+		};
+
+		pm8937_l12: l12 {
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <2950000>;
+		};
+
+		pm8937_l13: l13 {
+			regulator-min-microvolt = <3075000>;
+			regulator-max-microvolt = <3075000>;
+		};
+
+		pm8937_l14: l14 {
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <3300000>;
+		};
+
+		pm8937_l15: l15 {
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <3300000>;
+		};
+
+		pm8937_l16: l16 {
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1800000>;
+		};
+
+		pm8937_l17: l17 {
+			regulator-min-microvolt = <2800000>;
+			regulator-max-microvolt = <2900000>;
+		};
+
+		pm8937_l19: l19 {
+			regulator-min-microvolt = <1225000>;
+			regulator-max-microvolt = <1350000>;
+		};
+
+		pm8937_l22: l22 {
+			regulator-min-microvolt = <2800000>;
+			regulator-max-microvolt = <2800000>;
+		};
+
+		pm8937_l23: l23 {
+			regulator-min-microvolt = <1200000>;
+			regulator-max-microvolt = <1200000>;
+		};
+	};
+};
+
+/* eMMC: 8-bit, HS400 (lk2nd log) */
+&sdhc_1 {
+	vmmc-supply = <&pm8937_l8>;
+	vqmmc-supply = <&pm8937_l5>;
+	status = "okay";
+};
+
+/* microSD: 4-bit */
+&sdhc_2 {
+	vmmc-supply = <&pm8937_l11>;
+	vqmmc-supply = <&pm8937_l12>;
+	status = "okay";
+};
+
+&sleep_clk {
+	clock-frequency = <32768>;
+};
+
+&tlmm {
+	gpio_keys_default: gpio-keys-default-state {
+		pins = "gpio127", "gpio128";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-up;
+	};
+};
+
+/*
+ * USB: SM5703 MUIC has no mainline driver yet, so force device mode.
+ * This gives USB networking -> ssh user@172.16.42.1
+ */
+&usb {
+	dr_mode = "peripheral";
+	status = "okay";
+};
+
+&usb_hs_phy {
+	vdd-supply = <&pm8937_l2>;
+	vdda1p8-supply = <&pm8937_l7>;
+	vdda3p3-supply = <&pm8937_l13>;
+	status = "okay";
+};
+
+&xo_board {
+	clock-frequency = <19200000>;
+};
+
+/*
+ * TODO (later versions), from downstream DT:
+ * - Touch: Imagis IST3038H @ 0x50 on blsp1_i2c3 (0x78b7000),
+ *          irq gpio 65, power gpio 91, 540x960
+ * - Charger/MUIC/fuel gauge: SiliconMitus SM5703 (i2c-gpio 18/19 @ 0x49,
+ *          fuel gauge i2c-gpio 6/7 @ 0x71) - no mainline driver
+ * - Accelerometer: ST K2HH @ 0x1d, proximity/light: STK3013 @ 0x48
+ *          (blsp2 i2c @ 0x7af6000)
+ * - Panel: EA8061S AMS498QV01 qHD, 2-lane DSI video mode (needs a driver
+ *          from linux-mdss-dsi-panel-driver-generator for full MDSS)
+ * - Touch keys: Abov A96T316AU (i2c-gpio 20/21 @ 0x20)
+ * - Wi-Fi/BT: WCNSS (pronto)
+ */
