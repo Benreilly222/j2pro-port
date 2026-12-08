@@ -80,6 +80,16 @@ jobs:
               sudo depmod -b root "$(basename $v)" || true
             done
           fi
+          # FIX: GPU (Adreno 308) firmware - kernel log said "failed to load a300_pm4.fw"
+          sudo mkdir -p root/usr/lib/firmware/qcom
+          for f in a300_pm4.fw a300_pfp.fw; do
+            sudo curl -fL -o root/usr/lib/firmware/qcom/$f \
+              "https://gitlab.com/kernel-firmware/linux-firmware/-/raw/main/qcom/$f"
+          done
+          ls -l root/usr/lib/firmware/qcom/a300*
+          # FIX: no serial port on this phone - stop the 90 second wait for ttyAMA0
+          sudo rm -f root/etc/systemd/system/getty.target.wants/serial-getty@ttyAMA0.service
+          sudo ln -sf /dev/null root/etc/systemd/system/serial-getty@ttyAMA0.service
           # FIX: desktop (lightdm) sometimes starts before the display is ready.
           # Make lightdm wait for /dev/dri/card* and retry if it fails.
           sudo mkdir -p root/etc/systemd/system/lightdm.service.d
