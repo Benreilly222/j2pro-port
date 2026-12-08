@@ -10,7 +10,7 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y dosfstools e2fsprogs fdisk xz-utils curl
+          sudo apt-get install -y dosfstools e2fsprogs fdisk xz-utils curl kmod device-tree-compiler
 
       - name: Download files from release v1.0
         run: |
@@ -18,6 +18,7 @@ jobs:
           curl -fL -o Image "$BASE/Image"
           curl -fL -o msm8917-samsung-j2y18lte.dtb "$BASE/msm8917-samsung-j2y18lte.dtb"
           curl -fL -o rootfs.tar.xz "$BASE/rootfs.tar.xz"
+          curl -fL -o modules.tar.gz "$BASE/modules.tar.gz" || echo "No modules.tar.gz in release"
           ls -l
 
       - name: Create empty image with 2 partitions (256 MB FAT32 + ext4)
@@ -35,6 +36,8 @@ jobs:
           mkdir -p boot
           sudo mount ${LOOP}p1 boot
           sudo cp Image msm8917-samsung-j2y18lte.dtb boot/
+          echo "DTB check (mmc aliases + model):"
+          dtc -I dtb -O dts msm8917-samsung-j2y18lte.dtb 2>/dev/null | grep -E "model =|mmc[0-9] =" || true
           ls -l boot
           sudo umount boot
 
@@ -55,6 +58,36 @@ jobs:
             echo "No /init found, linking to /sbin/init"
             sudo ln -s /sbin/init root/init
           fi
+          # Install kernel modules from the developer (7.1.3-KaitoKID+)
+          if [ -s modules.tar.gz ]; then
+            echo "Modules tar contents:"
+            tar -tzf modules.tar.gz | head -20
+            FIRST=$(tar -tzf modules.tar.gz | head -n1 | sed 's#^\./##')
+            case "$FIRST" in
+              lib/*|usr/*) sudo tar -xzpf modules.tar.gz --numeric-owner --keep-directory-symlink -C root ;;
+              *) sudo mkdir -p root/usr/lib/modules
+                 sudo tar -xzpf modules.tar.gz --numeric-owner -C root/usr/lib/modules ;;
+            esac
+            echo "Installed modules:"
+            ls root/usr/lib/modules/
+            for v in root/usr/lib/modules/*/; do
+              sudo depmod -b root "$(basename $v)" || true
+            done
+          fi
+          # FIX: desktop (lightdm) sometimes starts before the display is ready.
+          # Make lightdm wait for /dev/dri/card* and retry if it fails.
+          sudo mkdir -p root/etc/systemd/system/lightdm.service.d
+          printf '%s\n' \
+            '[Unit]' \
+            'StartLimitIntervalSec=0' \
+            '[Service]' \
+            "ExecStartPre=/bin/sh -c 'i=0; while [ \$\$i -lt 180 ]; do ls /dev/dri/card* >/dev/null 2>&1 && exit 0; i=\$\$((i+1)); sleep 1; done; exit 0'" \
+            'Restart=always' \
+            'RestartSec=5' \
+            | sudo tee root/etc/systemd/system/lightdm.service.d/10-wait-display.conf
+          # Known login for the text console: user / 1234
+          HASH=$(openssl passwd -6 1234)
+          sudo sed -i "s#^user:[^:]*:#user:${HASH}:#" root/etc/shadow
           ls -la root | head -40
           df -h root
           sudo umount root
