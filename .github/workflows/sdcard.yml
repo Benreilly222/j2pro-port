@@ -35,6 +35,12 @@ jobs:
         run: |
           mkdir -p boot
           sudo mount ${LOOP}p1 boot
+          # FIX: make the SD card mmcblk0 and internal storage mmcblk1,
+          # so U-Boot's root=/dev/mmcblk0p2 points to the SD card.
+          fdtput -t s msm8917-samsung-j2y18lte.dtb /aliases mmc0 /soc@0/mmc@7864900
+          fdtput -t s msm8917-samsung-j2y18lte.dtb /aliases mmc1 /soc@0/mmc@7824900
+          fdtget msm8917-samsung-j2y18lte.dtb /aliases mmc0
+          fdtget msm8917-samsung-j2y18lte.dtb /aliases mmc1
           sudo cp Image msm8917-samsung-j2y18lte.dtb boot/
           echo "DTB check (mmc aliases + model):"
           dtc -I dtb -O dts msm8917-samsung-j2y18lte.dtb 2>/dev/null | grep -E "model =|mmc[0-9] =" || true
