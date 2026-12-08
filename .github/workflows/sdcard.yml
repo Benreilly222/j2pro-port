@@ -24,7 +24,7 @@ jobs:
       - name: Create empty image with 2 partitions (256 MB FAT32 + ext4)
         run: |
           truncate -s 4400M sdcard.img
-          printf 'label: dos\nstart=2048, size=256MiB, type=c\ntype=83\n' | sfdisk sdcard.img
+          printf 'label: dos\nlabel-id: 0x4a325052\nstart=2048, size=256MiB, type=c\ntype=83\n' | sfdisk sdcard.img
           sfdisk -l sdcard.img
           LOOP=$(sudo losetup -fP --show sdcard.img)
           echo "LOOP=$LOOP" >> $GITHUB_ENV
