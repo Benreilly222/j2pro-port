@@ -27,6 +27,16 @@ jobs:
           git clone --depth 1 https://github.com/cheipstudio-cmyk/cheip-os.git cheip
           cd cheip && git log -1 --oneline && cat RELEASE
 
+      - name: J2 Pro patch - Samsung Home key sends KEY_HOMEPAGE (172)
+        run: |
+          cd cheip/shell/src
+          sed -i 's/^pub const KEY_HOME: u16 = 102;/pub const KEY_HOME: u16 = 102;\npub const KEY_HOMEPAGE: u16 = 172;/' evdev_lite.rs
+          sed -i 's/use crate::evdev_lite::{enumerate, EV_KEY, KEY_APPSELECT, KEY_BACK, KEY_HOME, /use crate::evdev_lite::{enumerate, EV_KEY, KEY_APPSELECT, KEY_BACK, KEY_HOME, KEY_HOMEPAGE, /' keys.rs
+          sed -i 's/|| dev.has_key(KEY_HOME) ||/|| dev.has_key(KEY_HOME) || dev.has_key(KEY_HOMEPAGE) ||/' keys.rs
+          sed -i 's/KEY_HOME if ev.value == 1 => on_key(Key::Home),/KEY_HOME | KEY_HOMEPAGE if ev.value == 1 => on_key(Key::Home),/' keys.rs
+          grep -n "KEY_HOMEPAGE" evdev_lite.rs keys.rs
+          test $(grep -c KEY_HOMEPAGE keys.rs) -ge 3
+
       - name: Build window version (runs inside the Debian desktop)
         run: |
           cd cheip/shell
