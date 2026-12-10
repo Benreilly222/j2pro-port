@@ -37,6 +37,13 @@ jobs:
           grep -n "KEY_HOMEPAGE" evdev_lite.rs keys.rs
           test $(grep -c KEY_HOMEPAGE keys.rs) -ge 3
 
+      - name: J2 Pro patch - search engine from CHEIP_SEARCH
+        run: |
+          cd cheip/shell/src
+          sed -i 's|    format!("https://html.duckduckgo.com/html/?q={q}")|    let base = std::env::var("CHEIP_SEARCH").unwrap_or_else(\|_\| "https://html.duckduckgo.com/html/?q=".to_string());\n    format!("{base}{q}")|' web.rs
+          grep -n "CHEIP_SEARCH" web.rs
+          grep -A1 "CHEIP_SEARCH" web.rs | grep -q 'format!("{base}{q}")'
+
       - name: Build window version (runs inside the Debian desktop)
         run: |
           cd cheip/shell
