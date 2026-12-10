@@ -1,0 +1,81 @@
+name: waydroid-kernel
+
+# KaitoKID's J2 Pro kernel (same source + his exact config, kaito.config in
+# the repo root) with the options Waydroid / Android apps need added.
+# Built with its own version name, so the old kernel's modules stay untouched.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Get this repo (for kaito.config)
+        uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential bc bison flex libssl-dev libelf-dev cpio kmod git
+
+      - name: Download kernel source (udaravima pr/youheng-j2y18lte-fixes = KaitoKID kernel)
+        run: |
+          git clone --depth 1 -b pr/youheng-j2y18lte-fixes https://github.com/udaravima/linux.git kernel
+          cd kernel && git log -1 --oneline
+
+      - name: Config = KaitoKID config + Waydroid options
+        run: |
+          test -s kaito.config
+          cp kaito.config kernel/.config
+          cd kernel
+          ./scripts/config --set-str LOCALVERSION "-KaitoKID-wd"
+          for o in \
+            SYSVIPC POSIX_MQUEUE IPC_NS \
+            ANDROID_BINDER_IPC ANDROID_BINDERFS \
+            CGROUP_FREEZER CGROUP_DEVICE CGROUP_SCHED FAIR_GROUP_SCHED CGROUP_CPUACCT \
+            CPUSETS MEMCG CGROUP_BPF PSI \
+            SECCOMP SECCOMP_FILTER \
+            BLK_DEV_LOOP TMPFS_XATTR TMPFS_POSIX_ACL FUSE_FS \
+            VETH BRIDGE DUMMY TUN \
+            NETFILTER NETFILTER_ADVANCED NF_CONNTRACK NF_NAT \
+            NETFILTER_XTABLES NETFILTER_XT_NAT NETFILTER_XT_TARGET_MASQUERADE \
+            NETFILTER_XT_MATCH_CONNTRACK NETFILTER_XT_MATCH_ADDRTYPE NETFILTER_XT_MATCH_COMMENT \
+            NF_TABLES NF_TABLES_INET NF_TABLES_IPV4 NF_TABLES_IPV6 NFT_NAT NFT_MASQ NFT_CT NFT_COMPAT \
+            IP_NF_IPTABLES IP_NF_FILTER IP_NF_NAT IP_NF_TARGET_MASQUERADE IP_NF_MANGLE \
+            IP6_NF_IPTABLES IP6_NF_FILTER IP6_NF_NAT IP6_NF_TARGET_MASQUERADE \
+            BRIDGE_NETFILTER \
+            ZRAM ZSMALLOC CRYPTO_LZ4 CRYPTO_ZSTD \
+          ; do ./scripts/config -e $o; done
+          ./scripts/config --set-str ANDROID_BINDER_DEVICES "binder,hwbinder,vndbinder"
+          make olddefconfig
+          echo "=== check ==="
+          grep -E "^CONFIG_(ANDROID_BINDER_IPC|ANDROID_BINDERFS|IPC_NS|VETH|BRIDGE|NF_NAT|CGROUP_FREEZER|CGROUP_DEVICE|ZRAM|PSI|WCN36XX|DRM_MSM|EXT4_FS|CHARGER_SM5703|STK3013)=" .config
+          for o in ANDROID_BINDER_IPC ANDROID_BINDERFS IPC_NS VETH BRIDGE NF_NAT CGROUP_FREEZER CGROUP_DEVICE CHARGER_SM5703 STK3013 WCN36XX; do
+            grep -qE "^CONFIG_$o=(y|m)" .config || { echo "MISSING $o"; exit 1; }
+          done
+
+      - name: Build kernel + modules
+        run: |
+          cd kernel
+          make -j$(nproc) Image modules qcom/msm8917-samsung-j2y18lte.dtb
+          make -s kernelrelease | tee ../release.txt
+
+      - name: Package
+        run: |
+          R=$(cat release.txt)
+          mkdir -p out mods
+          make -C kernel INSTALL_MOD_PATH=$PWD/mods INSTALL_MOD_STRIP=1 modules_install
+          rm -f mods/lib/modules/$R/build mods/lib/modules/$R/source
+          tar -C mods -czf out/modules-wd.tar.gz lib
+          cp kernel/arch/arm64/boot/Image out/Image-wd
+          cp kernel/arch/arm64/boot/dts/qcom/msm8917-samsung-j2y18lte.dtb out/
+          cp kernel/.config out/config-wd
+          cp release.txt out/
+          ls -la out
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: j2-waydroid-kernel
+          path: out/
