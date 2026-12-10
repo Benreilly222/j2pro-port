@@ -1,0 +1,65 @@
+name: Build Cheip shell for J2 Pro (Debian arm64)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    # Same Debian as on the phone (Debian 13 trixie, arm64), so the libraries match
+    container: debian:trixie
+    steps:
+      - name: Install build tools and libraries
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates curl git build-essential pkg-config cmake clang \
+            libfontconfig-dev libfreetype-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libx11-dev libx11-xcb-dev libxcursor-dev libxrandr-dev libxi-dev \
+            libgl-dev libegl-dev libgles-dev libgbm-dev libdrm-dev \
+            libinput-dev libudev-dev libseat-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+
+      - name: Download Cheip OS source
+        run: |
+          git clone --depth 1 https://github.com/cheipstudio-cmyk/cheip-os.git cheip
+          cd cheip && git log -1 --oneline && cat RELEASE
+
+      - name: Build window version (runs inside the Debian desktop)
+        run: |
+          cd cheip/shell
+          cargo build --release --locked --no-default-features --features desktop --bin cheip-shell
+          mkdir -p ../../out
+          cp target/release/cheip-shell ../../out/cheip-shell-window
+
+      - name: Build full-screen version (DRM/KMS, replaces the desktop)
+        run: |
+          cd cheip/shell
+          cargo build --release --locked --no-default-features --features device --bin cheip-shell
+          cp target/release/cheip-shell ../../out/cheip-shell-device
+
+      - name: Add helper files
+        run: |
+          cp -r cheip/system out/system
+          cp cheip/RELEASE out/
+          cd out
+          printf '%s\n' \
+            '#!/bin/sh' \
+            '# Install the runtime libraries Cheip shell needs on Debian' \
+            'sudo apt update' \
+            'sudo apt install -y libfontconfig1 libxkbcommon0 libxkbcommon-x11-0 libinput10 libudev1 libseat1 libgbm1 libegl1 libgles2 \' \
+            '  gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-alsa' \
+            'chmod +x cheip-shell-window cheip-shell-device' \
+            'echo "Done. Test with: ./cheip-shell-window"' \
+            > install-deps.sh
+          chmod +x install-deps.sh cheip-shell-window cheip-shell-device
+          ls -lh
+          file cheip-shell-window cheip-shell-device || true
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: cheip-shell-j2pro-debian
+          path: out/
