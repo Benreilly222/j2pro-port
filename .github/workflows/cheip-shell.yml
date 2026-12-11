@@ -50,6 +50,15 @@ jobs:
           sed -i 's|let charging = read_trim(d.join("status")).as_deref() == Some("Charging");|let charging = class_dirs("power_supply").iter().any(\|x\| read_trim(x.join("status")).as_deref() == Some("Charging"));|' system.rs
           grep -n 'iter().any(|x| read_trim(x.join("status"))' system.rs
 
+      - name: J2 Pro patch - rear camera (hi846) gives a mirrored picture
+        run: |
+          cd cheip/shell/src
+          F=camera.rs
+          sed -i 's|^\(\s*\)caps.set_property("caps", rgba_caps(\(.*\)));$|&\n\1let hmir = make("videoflip")?;\n\1hmir.set_property_from_str("method", if cam.model == "hi846" { "horizontal-flip" } else { "none" });|' $F
+          sed -i 's|pipe.add_many(\[&src, &caps, &flip, sink.upcast_ref()\])|pipe.add_many([\&src, \&caps, \&hmir, \&flip, sink.upcast_ref()])|; s|link_many(\[&src, &caps, &tee\])|link_many([\&src, \&caps, \&hmir, \&tee])|; s|link_many(\[&src, &caps, &flip, sink.upcast_ref()\])|link_many([\&src, \&caps, \&hmir, \&flip, sink.upcast_ref()])|; s|pipe.add_many(\[&src, &caps, sink.upcast_ref()\])|pipe.add_many([\&src, \&caps, \&hmir, sink.upcast_ref()])|; s|link_many(\[&src, &caps, sink.upcast_ref()\])|link_many([\&src, \&caps, \&hmir, sink.upcast_ref()])|' $F
+          grep -n hmir $F
+          test $(grep -c hmir $F) -eq 9
+
       - name: Build window version (runs inside the Debian desktop)
         run: |
           cd cheip/shell
