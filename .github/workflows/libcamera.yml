@@ -1,0 +1,45 @@
+name: libcamera
+
+# libcamera 0.8 for the J2 Pro (Debian 13 arm64): simple pipeline (camss) with
+# the GPU software ISP, GStreamer plugin and cam. Installs under /usr/local.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    container: debian:trixie
+    steps:
+      - name: Build tools and libraries
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates build-essential meson ninja-build pkg-config \
+            python3-yaml python3-ply python3-jinja2 openssl libssl-dev libgnutls28-dev libyaml-dev libudev-dev \
+            libdw-dev libunwind-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            libevent-dev libdrm-dev libjpeg-dev libtiff-dev libegl-dev libgles-dev libgbm-dev libepoxy-dev
+
+      - name: Source
+        run: git clone --depth 1 -b v0.8.0 https://github.com/libcamera-org/libcamera.git src
+
+      - name: Configure
+        run: |
+          cd src
+          meson setup build --prefix=/usr/local --buildtype=release \
+            -Dpipelines=simple -Dipas=softisp -Dsoftisp-gpu=enabled \
+            -Dgstreamer=enabled -Dcam=enabled -Dqcam=disabled -Dpycamera=disabled \
+            -Ddocumentation=disabled -Dlc-compliance=disabled -Dv4l2=disabled -Dtest=false
+
+      - name: Build
+        run: |
+          cd src
+          ninja -C build
+          DESTDIR=$PWD/../out ninja -C build install
+          cd ../out && tar -czf ../libcamera-0.8-j2.tar.gz usr
+          ls -la ../libcamera-0.8-j2.tar.gz
+          find usr -name "*.so*" | head -20
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libcamera-0.8-j2
+          path: libcamera-0.8-j2.tar.gz
