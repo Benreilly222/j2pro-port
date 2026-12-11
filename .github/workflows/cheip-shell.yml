@@ -44,6 +44,12 @@ jobs:
           grep -n "CHEIP_SEARCH" web.rs
           grep -A1 "CHEIP_SEARCH" web.rs | grep -q 'format!("{base}{q}")'
 
+      - name: J2 Pro patch - charging state from the charger (SM5703 fuel gauge has no status)
+        run: |
+          cd cheip/shell/src
+          sed -i 's|let charging = read_trim(d.join("status")).as_deref() == Some("Charging");|let charging = class_dirs("power_supply").iter().any(\|x\| read_trim(x.join("status")).as_deref() == Some("Charging"));|' system.rs
+          grep -n 'iter().any(|x| read_trim(x.join("status"))' system.rs
+
       - name: Build window version (runs inside the Debian desktop)
         run: |
           cd cheip/shell
