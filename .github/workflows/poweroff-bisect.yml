@@ -1,0 +1,73 @@
+name: poweroff-bisect
+
+# Power off hangs on the -wd kernel but works on KaitoKID's. Build KaitoKID's
+# config + ONE group of the Waydroid options each, to find the group to blame.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [base, ipc, cgroup, net, fs]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential bc bison flex libssl-dev libelf-dev cpio kmod git
+
+      - name: Kernel source (same as waydroid-kernel)
+        run: git clone --depth 1 -b msm89x7/7.1.3 https://github.com/youheng7185/linux_j2y18lte.git kernel
+
+      - name: Config = KaitoKID + group ${{ matrix.variant }}
+        run: |
+          cp kaito.config kernel/.config
+          cd kernel
+          ./scripts/config --set-str LOCALVERSION "-bis-${{ matrix.variant }}"
+          case "${{ matrix.variant }}" in
+            base)   O="" ;;
+            ipc)    O="SYSVIPC POSIX_MQUEUE IPC_NS ANDROID_BINDER_IPC ANDROID_BINDERFS" ;;
+            cgroup) O="CGROUP_FREEZER CGROUP_DEVICE CGROUP_SCHED FAIR_GROUP_SCHED CGROUP_CPUACCT CPUSETS MEMCG CGROUP_BPF PSI SECCOMP SECCOMP_FILTER" ;;
+            net)    O="VETH BRIDGE DUMMY TUN NETFILTER NETFILTER_ADVANCED NF_CONNTRACK NF_NAT NETFILTER_XTABLES NETFILTER_XT_NAT NETFILTER_XT_TARGET_MASQUERADE NETFILTER_XT_MATCH_CONNTRACK NETFILTER_XT_MATCH_ADDRTYPE NETFILTER_XT_MATCH_COMMENT NF_TABLES NF_TABLES_INET NF_TABLES_IPV4 NF_TABLES_IPV6 NFT_NAT NFT_MASQ NFT_CT NFT_COMPAT IP_NF_IPTABLES IP_NF_FILTER IP_NF_NAT IP_NF_TARGET_MASQUERADE IP_NF_MANGLE IP6_NF_IPTABLES IP6_NF_FILTER IP6_NF_NAT IP6_NF_TARGET_MASQUERADE BRIDGE_NETFILTER" ;;
+            fs)     O="BLK_DEV_LOOP TMPFS_XATTR TMPFS_POSIX_ACL FUSE_FS EXT4_FS_POSIX_ACL EXT4_FS_SECURITY OVERLAY_FS ZRAM ZSMALLOC CRYPTO_LZ4 CRYPTO_ZSTD" ;;
+          esac
+          for o in $O; do ./scripts/config -e $o; done
+          [ "${{ matrix.variant }}" = ipc ] && ./scripts/config --set-str ANDROID_BINDER_DEVICES "binder,hwbinder,vndbinder"
+          make olddefconfig
+          for o in $O; do grep -qE "^CONFIG_$o=(y|m)" .config || echo "note: $o not set"; done
+
+      - name: Build
+        run: |
+          cd kernel
+          make -j$(nproc) Image modules
+          mkdir -p ../out ../mods
+          make -s kernelrelease
+          make INSTALL_MOD_PATH=$PWD/../mods INSTALL_MOD_STRIP=1 modules_install
+          R=$(make -s kernelrelease)
+          rm -f ../mods/lib/modules/$R/build ../mods/lib/modules/$R/source
+          cp arch/arm64/boot/Image ../out/Image-${{ matrix.variant }}
+          tar -C ../mods -czf ../out/modules-${{ matrix.variant }}.tar.gz lib
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bisect-${{ matrix.variant }}
+          path: out/
+
+  pack:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: all
+          merge-multiple: true
+      - run: ls -la all
+      - uses: actions/upload-artifact@v4
+        with:
+          name: j2-poweroff-bisect
+          path: all/
