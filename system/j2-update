@@ -1,0 +1,95 @@
+#!/usr/bin/python3 -I
+# Cheip OS for the Galaxy J2 Pro: System update.
+# Reads the manifest named in /etc/cheip/update.json, downloads the update
+# package from GitHub Releases, checks its signature with the key that came
+# with the ROM (/etc/cheip/j2-ota.pub), then runs the package's install.sh.
+# Progress goes to /run/cheip-update-progress as "done/total" lines, the way
+# the shell reads it. Exit 0 = installed (the shell then asks for a restart).
+import hashlib, json, os, shutil, subprocess, sys, tarfile, urllib.request
+
+PROGRESS = "/run/cheip-update-progress"
+LOG = "/var/log/cheip-update.txt"
+KEY = "/etc/cheip/j2-ota.pub"
+WORK = "/var/tmp/j2-ota"
+
+
+def log(msg):
+    with open(LOG, "a") as f:
+        f.write(msg + "\n")
+
+
+def progress(done, total):
+    with open(PROGRESS, "a") as f:
+        f.write(f"{done}/{total}\n")
+
+
+def fetch(url, dest, scale):
+    # scale: (start, span) of this file in the 0..1000 progress bar
+    req = urllib.request.Request(url, headers={"User-Agent": "cheip-j2-update"})
+    with urllib.request.urlopen(req, timeout=30) as r, open(dest, "wb") as out:
+        total = int(r.headers.get("Content-Length") or 0)
+        got = 0
+        while True:
+            chunk = r.read(65536)
+            if not chunk:
+                break
+            out.write(chunk)
+            got += len(chunk)
+            if total:
+                progress(scale[0] + int(scale[1] * got / total), 1000)
+
+
+def main():
+    open(PROGRESS, "w").write("0/1000\n")
+    log("== update")
+    with open("/etc/cheip/update.json") as f:
+        manifest_url = json.load(f)["manifest"]
+    req = urllib.request.Request(manifest_url, headers={"User-Agent": "cheip-j2-update", "Cache-Control": "no-cache"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        m = json.load(r)
+    log(f"version {m['version']}")
+    shutil.rmtree(WORK, ignore_errors=True)
+    os.makedirs(WORK)
+    pkg, sig = os.path.join(WORK, "update.tar.gz"), os.path.join(WORK, "update.tar.gz.sig")
+    fetch(m["url"], pkg, (0, 850))
+    fetch(m["sig"], sig, (850, 20))
+
+    # 1. the hash the manifest promised
+    h = hashlib.sha256()
+    with open(pkg, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    if h.hexdigest() != m["sha256"]:
+        log("sha256 mismatch")
+        return 1
+    # 2. the signature, made with the private key that only the release
+    #    workflow holds: a changed manifest alone cannot push code here
+    r = subprocess.run(["openssl", "dgst", "-sha256", "-verify", KEY, "-signature", sig, pkg],
+                       capture_output=True, text=True)
+    log(r.stdout.strip() + r.stderr.strip())
+    if r.returncode != 0:
+        log("bad signature")
+        return 1
+    progress(880, 1000)
+
+    dest = os.path.join(WORK, "pkg")
+    with tarfile.open(pkg) as t:
+        t.extractall(dest, filter="data")
+    progress(900, 1000)
+    with open(LOG, "a") as lf:
+        r = subprocess.run(["sh", os.path.join(dest, "install.sh")], cwd=dest, stdout=lf, stderr=lf)
+    if r.returncode != 0:
+        log(f"install.sh failed: {r.returncode}")
+        return 1
+    progress(1000, 1000)
+    shutil.rmtree(WORK, ignore_errors=True)
+    log("installed")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Exception as e:
+        log(f"error: {e!r}")
+        sys.exit(1)

@@ -26,6 +26,15 @@ case "${1:-}" in
 			*) echo "usage: power off|reboot" >&2; exit 2 ;;
 		esac
 		;;
+	update)
+		# System update: from this port's GitHub Releases (signed), not apk
+		exec /usr/libexec/cheip/j2-update
+		;;
+	channel)
+		# one update channel on this port
+		echo "channel: only stable on the J2 Pro" >&2
+		exit 1
+		;;
 	i2cscan)
 		# J2 Pro: reading every address on every I2C bus upsets the
 		# touchscreen controller (i2c-4, 0x50): touch stops until a restart

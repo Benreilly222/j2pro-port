@@ -32,6 +32,16 @@ An unofficial port of [Cheip OS](https://github.com/cheipstudio-cmyk/cheip-os), 
 | `dtb/` | KaitoKID's device tree with the touchkey node added |
 | `kaito.config` | KaitoKID's kernel config, the base for the kernel build |
 
+## System updates (OTA)
+
+Phones running this ROM get updates in **Settings → System update**. How it works:
+
+1. Run the **Build Cheip shell** workflow with a release number in `j2rev` (1, 2, 3...) and a short note.
+2. The workflow builds cheip-shell, packs it with the helper scripts, signs the package with the `OTA_KEY` secret and puts it in a GitHub release.
+3. It then writes `ota/stable/manifest.json`. Phones read that file, see the new version (for example `0.6.34-j2.2`), download the package, check the signature against `/etc/cheip/j2-ota.pub` and install it.
+
+A package that is not signed with the matching key is refused.
+
 ## Credits
 
 - **KaitoKID**: Debian 13 build, kernel config and device tree for the J2 Pro. Used with permission.
