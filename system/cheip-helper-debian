@@ -1,0 +1,70 @@
+#!/bin/sh
+# Cheip OS helper for Debian (Galaxy J2 Pro): power and Store apps done the
+# Debian way (systemd, apt); everything else goes to the original helper.
+case "${1:-}" in
+	power)
+		# J2 Pro: a service hangs while shutting down (the kernel restart
+		# itself works). Android first (a frozen container blocks the stop),
+		# then a forced shutdown: processes killed, filesystems unmounted
+		lxc-unfreeze -P /var/lib/waydroid/lxc -n waydroid >/dev/null 2>&1
+		timeout 15 waydroid session stop >/dev/null 2>&1
+		timeout 15 lxc-stop -P /var/lib/waydroid/lxc -n waydroid -k >/dev/null 2>&1
+		sync
+		# J2 Pro: a driver hangs in the kernel's normal shutdown (sysrq restart,
+		# which skips it, works). Sync, all filesystems read-only, then the
+		# kernel's emergency restart / power off
+		echo 1 > /proc/sys/kernel/sysrq
+		case "${2:-}" in
+			off|reboot) ;;
+			*) echo "usage: power off|reboot" >&2; exit 2 ;;
+		esac
+		echo s > /proc/sysrq-trigger; sleep 2
+		echo u > /proc/sysrq-trigger; sleep 2
+		case "${2:-}" in
+			off) echo o > /proc/sysrq-trigger ;;
+			reboot) echo b > /proc/sysrq-trigger ;;
+			*) echo "usage: power off|reboot" >&2; exit 2 ;;
+		esac
+		;;
+	i2cscan)
+		# J2 Pro: reading every address on every I2C bus upsets the
+		# touchscreen controller (i2c-4, 0x50): touch stops until a restart
+		echo "i2cscan: off on the J2 Pro (it stops the touchscreen)"
+		exit 0
+		;;
+	linux)
+		# Store > Linux apps: the same curated list, installed with apt
+		case "${3:-}" in
+			amberol|foliate|tuba|dialect|gnome-text-editor|gnome-console|gnome-chess|loupe|gnome-weather|gnome-sudoku|gnome-mines|warp|flare|dino|komikku|solanum) ;;
+			*) echo "not a Store app: ${3:-}" >&2; exit 2 ;;
+		esac
+		P=/run/cheip-linux-$3
+		DEB=$3
+		case "$3" in dino) DEB=dino-im ;; esac
+		X=""
+		case "$3" in dialect) apt-cache show gir1.2-spelling-1 >/dev/null 2>&1 && X=gir1.2-spelling-1 ;; esac
+		export DEBIAN_FRONTEND=noninteractive
+		case "${2:-}" in
+			add)
+				: > $P.log
+				echo "0/1" > $P.progress
+				for try in 1 2 3; do
+					nice -n 10 apt-get install -y --no-install-recommends $DEB $X >> $P.log 2>&1 && \
+						dpkg -s $DEB >/dev/null 2>&1 && { echo "1/1" > $P.progress; exit 0; }
+					apt-get update >> $P.log 2>&1
+					sleep 5
+				done
+				exit 1
+				;;
+			del)
+				apt-get purge -y $DEB > $P.log 2>&1
+				apt-get autoremove --purge -y >> $P.log 2>&1
+				;;
+			*) echo "usage: linux add|del PKG" >&2; exit 2 ;;
+		esac
+		;;
+	*)
+		[ -x /usr/libexec/cheip/cheip-helper.orig ] && exec /usr/libexec/cheip/cheip-helper.orig "$@"
+		exit 1
+		;;
+esac

@@ -1,0 +1,16 @@
+[Unit]
+Description=Cheip OS
+After=systemd-user-sessions.service
+Conflicts=getty@tty1.service
+
+[Service]
+Environment=HOME=/root
+Environment=XDG_RUNTIME_DIR=/run/user/0
+Environment=SLINT_SCALE_FACTOR=1.5
+Environment=LIBSEAT_BACKEND=noop
+ExecStartPre=/bin/mkdir -p -m 0700 /run/user/0
+ExecStart=/usr/local/bin/cheip-shell
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

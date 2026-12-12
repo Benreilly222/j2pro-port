@@ -1,0 +1,12 @@
+[Unit]
+Description=J2 Pro one-time storage cleanup
+After=local-fs.target
+ConditionPathExists=/root/.j2-cleanup-pending
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /usr/local/sbin/j2-cleanup.sh
+TimeoutStartSec=1800
+
+[Install]
+WantedBy=multi-user.target

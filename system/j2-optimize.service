@@ -1,0 +1,12 @@
+[Unit]
+Description=J2 Pro one-time deep optimize
+After=local-fs.target
+ConditionPathExists=/root/.j2-optimize-pending
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /usr/local/sbin/j2-optimize.sh
+TimeoutStartSec=1800
+
+[Install]
+WantedBy=multi-user.target

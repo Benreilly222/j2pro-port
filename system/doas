@@ -1,0 +1,4 @@
+#!/bin/sh
+# Cheip OS runs as root on this phone: doas just runs the command.
+[ "$(id -u)" = 0 ] || { echo "doas: not root" >&2; exit 1; }
+exec "$@"

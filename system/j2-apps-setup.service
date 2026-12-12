@@ -1,0 +1,13 @@
+[Unit]
+Description=J2 Pro one-time apps setup (browser, codecs, terminal)
+After=network-online.target NetworkManager.service
+Wants=network-online.target
+ConditionPathExists=/root/.j2-apps-pending
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /usr/local/sbin/j2-apps-setup.sh
+TimeoutStartSec=3600
+
+[Install]
+WantedBy=multi-user.target
