@@ -21,7 +21,9 @@ jobs:
 
       - name: Download kernel source (youheng7185/linux_j2y18lte msm89x7/7.1.3 = KaitoKID kernel)
         run: |
-          git clone --depth 1 -b msm89x7/7.1.3 https://github.com/youheng7185/linux_j2y18lte.git kernel
+          git init -q kernel && cd kernel && git remote add origin https://github.com/youheng7185/linux_j2y18lte.git
+          # pinned: the Dec 11 merge of udaravima's panel driver blanks this phone's screen
+          git fetch -q --depth 1 origin 8e3c227810e8195c54d36dc9a6d762e1daab8e89 && git checkout -q FETCH_HEAD && cd ..
           cd kernel && git log -1 --oneline
 
       - name: Config = KaitoKID config + Waydroid options
