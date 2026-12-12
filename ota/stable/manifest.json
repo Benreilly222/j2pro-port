@@ -1,10 +1,10 @@
 {
- "version": "0.6.42-j2.1",
- "notes": "first ota test ",
+ "version": "0.6.40-j2.2",
+ "notes": "Stable 0.6.40 base, notification panel fixed",
  "devices": [
   "qcom,msm8917"
  ],
- "url": "https://github.com/Benreilly222/j2pro-port/releases/download/j2-0.6.42-j2.1/j2-update.tar.gz",
- "sig": "https://github.com/Benreilly222/j2pro-port/releases/download/j2-0.6.42-j2.1/j2-update.tar.gz.sig",
- "sha256": "e65bbbcc4a44dd52009df161d0cdad63808d8ff32217459779d69bf20d89e29a"
+ "url": "https://github.com/Benreilly222/j2pro-port/releases/download/j2-0.6.40-j2.2/j2-update.tar.gz",
+ "sig": "https://github.com/Benreilly222/j2pro-port/releases/download/j2-0.6.40-j2.2/j2-update.tar.gz.sig",
+ "sha256": "8c2af82687b69c7646391372746ceaed7ae657f91124b673fbd6e4aed6946cbe"
 }
