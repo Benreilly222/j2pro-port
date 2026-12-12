@@ -2,6 +2,19 @@ name: Build Cheip shell for J2 Pro (Debian arm64)
 
 on:
   workflow_dispatch:
+    inputs:
+      j2rev:
+        description: "OTA release number (1, 2, 3...). Empty = only build, no update for users"
+        required: false
+        default: ""
+      notes:
+        description: "What is new (users see this in System update)"
+        required: false
+        default: "Fixes and improvements"
+      cheip_ref:
+        description: "Cheip OS commit or branch to build"
+        required: false
+        default: "main"
 
 jobs:
   build:
@@ -24,8 +37,14 @@ jobs:
 
       - name: Download Cheip OS source
         run: |
-          git clone --depth 1 https://github.com/cheipstudio-cmyk/cheip-os.git cheip
-          cd cheip && git log -1 --oneline && cat RELEASE
+          git clone https://github.com/cheipstudio-cmyk/cheip-os.git cheip
+          cd cheip && git checkout "${{ inputs.cheip_ref || 'main' }}" && git log -1 --oneline
+          # J2 Pro OTA version: upstream version + port release, e.g. 0.6.34-j2.1
+          if [ -n "${{ inputs.j2rev }}" ]; then
+            echo "$(cat RELEASE | tr -d '[:space:]')-j2.${{ inputs.j2rev }}" > RELEASE
+          fi
+          git rev-parse HEAD > CHEIP_COMMIT
+          cat RELEASE
 
       - name: J2 Pro patch - Samsung Home key sends KEY_HOMEPAGE (172)
         run: |
@@ -75,7 +94,7 @@ jobs:
       - name: Add helper files
         run: |
           cp -r cheip/system out/system
-          cp cheip/RELEASE out/
+          cp cheip/RELEASE cheip/CHEIP_COMMIT out/
           cd out
           printf '%s\n' \
             '#!/bin/sh' \
@@ -95,3 +114,71 @@ jobs:
         with:
           name: cheip-shell-j2pro-debian
           path: out/
+
+  # A System update for every J2 Pro running this ROM: only when j2rev is set
+  publish:
+    needs: build
+    if: ${{ inputs.j2rev != '' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: cheip-shell-j2pro-debian
+          path: built
+
+      - name: Make the update package
+        run: |
+          VER=$(tr -d '[:space:]' < built/RELEASE)
+          case "$VER" in *-j2.*) ;; *) echo "version $VER has no -j2. part"; exit 1 ;; esac
+          echo "VER=$VER" >> $GITHUB_ENV
+          mkdir pkg
+          cp built/cheip-shell-device pkg/cheip-shell
+          cp system/cheip-helper-debian pkg/cheip-helper
+          cp system/j2-update pkg/j2-update
+          cp system/ota-install.sh pkg/install.sh
+          [ -f system/ota-extra.sh ] && cp system/ota-extra.sh pkg/extra.sh
+          chmod 755 pkg/*
+          echo "$VER" > pkg/VERSION
+          tar -C pkg -czf j2-update.tar.gz .
+          tar -tzvf j2-update.tar.gz
+
+      - name: Sign it
+        env:
+          OTA_KEY: ${{ secrets.OTA_KEY }}
+        run: |
+          [ -n "$OTA_KEY" ] || { echo "secret OTA_KEY missing"; exit 1; }
+          umask 077
+          printf '%s\n' "$OTA_KEY" > key.pem
+          openssl dgst -sha256 -sign key.pem -out j2-update.tar.gz.sig j2-update.tar.gz
+          openssl pkey -in key.pem -pubout -out pub.pem
+          rm -f key.pem
+          # the key on the phones must match, or every update fails
+          cmp pub.pem system/j2-ota.pub
+          openssl dgst -sha256 -verify system/j2-ota.pub -signature j2-update.tar.gz.sig j2-update.tar.gz
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          gh release create "j2-$VER" j2-update.tar.gz j2-update.tar.gz.sig \
+            --title "Cheip OS J2 Pro $VER" --notes "$NOTES"
+
+      - name: Tell the phones (manifest)
+        env:
+          NOTES: ${{ inputs.notes }}
+        run: |
+          SHA=$(sha256sum j2-update.tar.gz | cut -d' ' -f1)
+          BASE="https://github.com/${{ github.repository }}/releases/download/j2-$VER"
+          mkdir -p ota/stable
+          python3 -c 'import json,os,sys; json.dump({"version":os.environ["VER"],"notes":os.environ["NOTES"],"devices":["qcom,msm8917"],"url":sys.argv[1]+"/j2-update.tar.gz","sig":sys.argv[1]+"/j2-update.tar.gz.sig","sha256":sys.argv[2]}, open("ota/stable/manifest.json","w"), indent=1)' "$BASE" "$SHA"
+          cat ota/stable/manifest.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git add ota/stable/manifest.json
+          git commit -m "OTA $VER"
+          git push
