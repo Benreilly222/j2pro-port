@@ -14,7 +14,7 @@ on:
       cheip_ref:
         description: "Cheip OS commit or branch to build"
         required: false
-        default: "main"
+        default: "v0.6.40"
 
 jobs:
   build:
