@@ -28,9 +28,36 @@ An unofficial port of [Cheip OS](https://github.com/cheipstudio-cmyk/cheip-os), 
 | `.github/workflows/cheip-shell.yml` | Builds cheip-shell from upstream Cheip OS with the J2 Pro patches (home key, battery status, search engine, camera mirror) |
 | `.github/workflows/libcamera.yml` | Builds libcamera 0.8.0 with the GPU software ISP |
 | `system/` | Scripts and services installed on the phone (Waydroid setup, RAM tuning, camera loading, safe restart helper) |
-| `tools/` | Debug scripts used during the port |
+| `tools/` | Debug scripts used during the port; `tools/rom/` makes the clean ROM zip |
+| `installer/` | `install.bat`, `install.sh` and README that go in the install zip |
+| `system/splash/` | Cheip OS boot logo (Plymouth) and its setup |
 | `dtb/` | KaitoKID's device tree with the touchkey node added |
 | `kaito.config` | KaitoKID's kernel config, the base for the kernel build |
+
+## Install
+
+Everything on the phone is erased. Back up the `efs` partition first (it holds the IMEI) and never wipe `efs`, `modemst1/2` or `fsg`.
+
+1. TWRP installed with Odin.
+2. Download `CheipOS-J2Pro-<version>-fastboot.zip` from [Releases](../../releases) and unzip it.
+3. Copy `lk2nd.img` to the phone. In TWRP: **Install → Install Image → lk2nd.img → Boot**.
+4. In TWRP: **Reboot → System**. With no Cheip OS yet, lk2nd stops at its fastboot screen (`product: lk2nd-msm8952`).
+5. Windows: run `install.bat` (fastboot from Android platform-tools in PATH). Linux/macOS: `./install.sh`.
+   By hand: `fastboot -S 100M flash cache cache.img`, `fastboot -S 100M flash userdata samsung-j2y18lte.img`, `fastboot reboot`.
+
+Notes from testing:
+- `-S 100M` matters: lk2nd hangs on the 500 MB pieces fastboot sends by default.
+- Volume Down + Power is a forced restart on Samsung, and `adb reboot bootloader` opens Download mode, not lk2nd.
+- Installing again over Cheip OS: in TWRP `adb shell "mount /cache; mv /cache/extlinux /cache/extlinux.off"`, then Reboot → System.
+- The "Fetching super ... partition not found" lines from fastboot are harmless.
+
+Login on the console or SSH: `user` / `1234` (SSH is off by default). Change it with `passwd`.
+
+## Making a release
+
+1. On a phone set up as wanted: `tools/rom/j2-rom-capture.sh` (makes a clean ROM zip without personal data).
+2. Split it for GitHub with `split-rom.ps1` and upload the parts to a release tagged `rom-base`.
+3. Run **Install images for J2 Pro (fastboot)**: it builds the three images and the install zip.
 
 ## System updates (OTA)
 

@@ -1,0 +1,94 @@
+#!/sbin/sh
+# Cheip OS for the Galaxy J2 Pro 2018 (SM-J250F, j2y18lte): TWRP installer.
+# Writes lk2nd to boot, the kernel files to cache, and Debian + Cheip OS to
+# userdata (formatted, label debian-emmc). Never touches EFS, modem or fsg.
+OUTFD="/proc/self/fd/$2"
+ZIP="$3"
+ui() { echo "ui_print $1" >> "$OUTFD"; echo "ui_print" >> "$OUTFD"; }
+WROTE=no
+die() { ui "ERROR: $1"; [ $WROTE = no ] && ui "Nothing was changed on the phone."; exit 1; }
+prog() { echo "set_progress $1" >> "$OUTFD"; }
+
+ui "=============================="
+ui " Cheip OS for Galaxy J2 Pro"
+ui "=============================="
+
+# ---- checks, before anything is written
+DEV=$(getprop ro.product.device)
+case "$DEV$(getprop ro.build.product)" in
+	*j2y18lte*|*j2y4g*|*j250*|*J250*) ;;
+	*) die "this zip is only for the Galaxy J2 Pro 2018 (found: $DEV)" ;;
+esac
+BN=""
+for d in /dev/block/bootdevice/by-name /dev/block/platform/*/by-name /dev/block/by-name; do
+	[ -e "$d/userdata" ] && { BN=$d; break; }
+done
+[ -n "$BN" ] || die "partitions not found"
+for p in userdata cache boot; do [ -e "$BN/$p" ] || die "no $p partition"; done
+MKFS=""
+command -v mke2fs >/dev/null 2>&1 && MKFS=mke2fs
+[ -z "$MKFS" ] && command -v mkfs.ext4 >/dev/null 2>&1 && MKFS=mkfs.ext4
+[ -n "$MKFS" ] || die "TWRP has no mke2fs"
+command -v unzip >/dev/null 2>&1 || die "TWRP has no unzip"
+command -v tar >/dev/null 2>&1 || die "TWRP has no tar"
+XZ=""
+if command -v xz >/dev/null 2>&1; then XZ="xz -dc"
+elif command -v xzcat >/dev/null 2>&1; then XZ="xzcat"
+elif busybox xz --help >/dev/null 2>&1; then XZ="busybox xz -dc"
+else die "TWRP cannot unpack .xz"; fi
+case "$ZIP" in
+	/sideload/*|*sideload*) die "ADB sideload is not supported (the transfer stops halfway). Copy the zip to a microSD card and use Install" ;;
+esac
+# the rootfs is readable all the way (a bad download stops here, not halfway)
+ui "Checking the download..."
+unzip -p "$ZIP" rootfs.tar.xz | $XZ | tar -tf - >/dev/null 2>&1 || die "rootfs.tar.xz is damaged: download again"
+prog 0.15
+
+# ---- 1. Debian + Cheip OS on userdata
+ui "Formatting userdata (Linux root)..."
+WROTE=yes
+umount /data 2>/dev/null; umount /sdcard 2>/dev/null
+$MKFS -F -t ext4 -L debian-emmc "$BN/userdata" >/dev/null 2>&1 || die "format failed"
+R=/tmp/j2root
+mkdir -p $R
+mount -t ext4 "$BN/userdata" $R || die "cannot mount the new root"
+ui "Installing Debian + Cheip OS (10-20 minutes)..."
+unzip -p "$ZIP" rootfs.tar.xz | $XZ | tar -xpf - -C $R
+# the clean account files and the first-start flag are the LAST entries of
+# the archive: if they are there, everything before them is too
+for f in etc/passwd etc/shadow var/lib/j2-firstboot-pending usr/local/bin/cheip-shell; do
+	[ -e "$R/$f" ] || { umount $R; ui "ERROR: unpacking stopped before $f"; ui "Copy the zip again and flash it again"; exit 1; }
+done
+sync
+umount $R
+prog 0.85
+
+# ---- 2. Kernel, device tree, initramfs and boot menu on cache
+ui "Installing kernel files on cache..."
+umount /cache 2>/dev/null
+C=/tmp/j2cache
+mkdir -p $C
+# cache is ext2 on this phone (lk2nd reads it): mounted as it is, never formatted
+mount -t ext2 "$BN/cache" $C 2>/dev/null || mount -t ext4 "$BN/cache" $C 2>/dev/null || mount "$BN/cache" $C 2>/dev/null || die "cannot mount cache"
+mkdir -p $C/extlinux
+for f in Image msm8917-samsung-j2y18lte.dtb j2-emmc-initramfs.cpio.gz; do
+	unzip -o -p "$ZIP" "boot/$f" > "$C/$f" || die "cannot write $f"
+done
+unzip -o -p "$ZIP" boot/extlinux.conf > $C/extlinux/extlinux.conf
+unzip -o -p "$ZIP" boot/extlinux.conf.verbose > $C/extlinux/extlinux.conf.verbose 2>/dev/null
+sync
+umount $C
+prog 0.95
+
+# ---- 3. lk2nd (the bootloader that reads extlinux.conf) on boot
+ui "Installing lk2nd on boot..."
+unzip -p "$ZIP" boot/lk2nd.img > /tmp/lk2nd.img
+[ -s /tmp/lk2nd.img ] || die "lk2nd.img missing"
+dd if=/tmp/lk2nd.img of="$BN/boot" bs=1M 2>/dev/null || die "cannot write boot"
+sync
+prog 1
+
+ui "Done. Reboot to System."
+ui "First start takes about a minute."
+ui "Login (console/SSH): user / 1234 - change it with passwd"
+exit 0
