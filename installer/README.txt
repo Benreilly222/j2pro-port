@@ -12,8 +12,13 @@ What you need
    Copy lk2nd.img to the phone. In TWRP: Install > Install Image >
    lk2nd.img > Boot > swipe.
 2. Start lk2nd fastboot
-   Reboot, and hold Volume Down while the phone starts until the lk2nd
-   fastboot screen shows.
+   In TWRP: Reboot > System. With no Cheip OS on the phone yet, lk2nd stops
+   at its fastboot screen by itself. (Do not use Volume Down + Power: on
+   Samsung that is a forced restart. adb reboot bootloader opens Samsung
+   Download mode, not lk2nd.)
+   Installing again over Cheip OS: in TWRP run
+     adb shell "mount /cache; mv /cache/extlinux /cache/extlinux.off"
+   then Reboot > System.
 3. Install
    Windows: double-click install.bat (fastboot.exe next to it or in PATH).
    Linux/macOS: ./install.sh

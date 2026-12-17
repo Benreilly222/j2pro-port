@@ -20,8 +20,8 @@ echo Phone on the cable:
 echo.
 set /p OK=Type YES to install Cheip OS: 
 if /i not "%OK%"=="YES" (echo Cancelled. & pause & exit /b 1)
-%FB% flash cache cache.img || goto fail
-%FB% flash userdata samsung-j2y18lte.img || goto fail
+%FB% -S 100M flash cache cache.img || goto fail
+%FB% -S 100M flash userdata samsung-j2y18lte.img || goto fail
 %FB% flash boot lk2nd.img || goto fail
 %FB% reboot
 echo.

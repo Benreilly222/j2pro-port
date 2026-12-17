@@ -9,8 +9,8 @@ fastboot devices
 fastboot getvar product 2>&1 | grep -i product || true
 printf "Type YES to install Cheip OS: "; read ok
 [ "$ok" = "YES" ] || { echo "Cancelled."; exit 1; }
-fastboot flash cache cache.img
-fastboot flash userdata samsung-j2y18lte.img
+fastboot -S 100M flash cache cache.img
+fastboot -S 100M flash userdata samsung-j2y18lte.img
 fastboot flash boot lk2nd.img
 fastboot reboot
 echo "Done. The first start takes about a minute."
