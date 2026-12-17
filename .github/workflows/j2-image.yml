@@ -18,6 +18,10 @@ on:
         description: "Version in the file name, e.g. 0.6.40-j2.2"
         required: true
         default: "0.6.40-j2.2"
+      rom_sha256:
+        description: "sha256 of the whole ROM zip (certutil -hashfile ... SHA256)"
+        required: true
+        default: "26a529a17d819c1b687c180bd74dbfc340bc560dbe4f82de57c2ec4fb001a0b4"
 
 jobs:
   image:
@@ -42,9 +46,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download "${{ inputs.rom_tag }}" -p "CheipOS-J2Pro-*.zip" -D rom
-          ls -l rom
-          cd rom && unzip -o -q CheipOS-J2Pro-*.zip 'boot/*' rootfs.tar.xz && ls -l boot
+          gh release download "${{ inputs.rom_tag }}" -p "CheipOS-J2Pro-*" -D rom
+          cd rom && ls -l
+          # uploaded in parts (split-rom.ps1): put them back together in order
+          if ls *.zip.part* >/dev/null 2>&1; then
+            Z=$(ls *.zip.part* | head -1 | sed 's/\.part[0-9]*$//')
+            cat $(ls *.zip.part* | sort) > "$Z" && rm -f *.zip.part*
+          fi
+          Z=$(ls CheipOS-J2Pro-*.zip | head -1)
+          echo "${{ inputs.rom_sha256 }}  $Z" | sha256sum -c -
+          unzip -o -q "$Z" 'boot/*' rootfs.tar.xz && rm -f "$Z" && ls -l boot
 
       - name: Unpack the root filesystem (owners, modes, xattrs as on the phone)
         run: |
