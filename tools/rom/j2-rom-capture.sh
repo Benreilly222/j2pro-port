@@ -75,9 +75,10 @@ cat > "$OUT/exclude" <<'EOF'
 ./home/kaito
 ./root/*
 ./root/.[!.]*
-./home/user/.bash_history
-./home/user/.ssh
-./home/user/.cache
+./home/user/*
+./home/user/.[!.]*
+./etc/skel/.config
+./etc/skel/.local
 ./var/lib/NetworkManager/*
 ./var/lib/bluetooth/*
 ./var/lib/systemd/random-seed
