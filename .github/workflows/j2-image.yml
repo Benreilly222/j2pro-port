@@ -75,9 +75,29 @@ jobs:
           rm -f /var/lib/j2-firstboot-pending
           EOF
           sudo chmod 755 root/usr/local/sbin/j2-firstboot
+          # No personal data in a public image: /etc/skel and /home/user held
+          # browser profiles (Chrome, Firefox: cookies, saved logins), SMS from
+          # ModemManager GUI and more. Both start empty, as on a fresh Debian.
+          sudo rm -rf root/etc/skel root/home/user
+          sudo mkdir -p root/etc/skel root/home/user
+          printf '%s\n' '# ~/.profile' '[ -n "$BASH_VERSION" ] && [ -f "$HOME/.bashrc" ] && . "$HOME/.bashrc"' | sudo tee root/etc/skel/.profile >/dev/null
+          printf '%s\n' '# ~/.bashrc' 'PS1="\u@\h:\w\$ "' | sudo tee root/etc/skel/.bashrc >/dev/null
+          sudo cp -a root/etc/skel/. root/home/user/
+          sudo chown -R 1000:1000 root/home/user
+          sudo chmod 755 root/home/user
           # System update reads its manifest from this repository
           echo '{"manifest":"https://raw.githubusercontent.com/${{ github.repository }}/main/ota/stable/manifest.json"}' | sudo tee root/etc/cheip/update.json
           sudo du -sh root
+
+      - name: Stop if anything personal is left
+        run: |
+          sudo find root -xdev \( -name 'Login Data' -o -name 'Cookies' -o -name 'cookies.sqlite' -o -name 'logins.json' \
+            -o -name 'places.sqlite' -o -name 'History' -o -name '*.gdbm' -o -name 'tdata' -o -name '*.session' \
+            -o -name 'key4.db' -o -name 'cert9.db' -o -name '.bash_history' -o -name 'id_rsa' -o -name 'id_ed25519' \
+            -o -name 'authorized_keys' -o -path '*/system-connections/*' -o -name 'ssh_host_*key' \) \
+            -not -path 'root/usr/*' -not -path 'root/var/lib/waydroid/images/*' -print > leaks.txt || true
+          if [ -s leaks.txt ]; then echo "PERSONAL DATA FOUND:"; cat leaks.txt; exit 1; fi
+          echo "clean"
 
       - name: userdata image
         run: |
