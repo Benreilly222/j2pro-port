@@ -10,15 +10,14 @@ An unofficial port of [Cheip OS](https://github.com/cheipstudio-cmyk/cheip-os), 
 - Android apps through Waydroid (LineageOS 20, 64-bit), with internet
 - Battery percentage and charging state
 - Restart
-- Camera preview with libcamera 0.8 (quality is still low)
+- GPS
 
 ## What does not work yet
 
+- Camera (in the released image)
 - Power off (the phone hangs at a black screen; use restart)
 - Flashlight
 - Calls and SMS (the modem registers, but calls do not connect)
-- Rear camera image is mirrored
-- Camera colours have a green tint
 
 ## What this repo holds
 
