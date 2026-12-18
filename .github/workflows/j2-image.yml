@@ -75,6 +75,8 @@ jobs:
           rm -f /var/lib/j2-firstboot-pending
           EOF
           sudo chmod 755 root/usr/local/sbin/j2-firstboot
+          # System update reads its manifest from this repository
+          echo '{"manifest":"https://raw.githubusercontent.com/${{ github.repository }}/main/ota/stable/manifest.json"}' | sudo tee root/etc/cheip/update.json
           sudo du -sh root
 
       - name: userdata image
