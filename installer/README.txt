@@ -1,6 +1,6 @@
 Cheip OS for the Samsung Galaxy J2 Pro 2018 (SM-J250F, j2y18lte)
-Unofficial port by Benreilly222. Base: KaitoKID's Debian 13, mainline kernel
-(youheng7185), lk2nd. Source: https://github.com/Benreilly222/j2pro-port
+Unofficial port by Kyoto-v1 (Falil). Base: KaitoKID's Debian 13, mainline kernel
+(youheng7185), lk2nd. Source: https://github.com/Kyoto-v1/j2pro-port
 
 THIS ERASES THE PHONE. Back up first. Never wipe EFS, modem or fsg.
 

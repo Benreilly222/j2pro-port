@@ -79,7 +79,7 @@ A package that is not signed with the matching key is refused.
 - **Waydroid** and **LineageOS**: Android container and image
 - **libcamera** project
 
-Port by Falil ([Benreilly222](https://github.com/Benreilly222)).
+Port by Falil ([Kyoto-v1](https://github.com/Kyoto-v1)).
 
 ## Licence
 

@@ -5,7 +5,7 @@ set -e
 cd "$(dirname "$0")"
 mkdir -p /etc/cheip
 install -m 644 j2-ota.pub /etc/cheip/j2-ota.pub
-printf '{"manifest":"https://raw.githubusercontent.com/Benreilly222/j2pro-port/main/ota/stable/manifest.json"}\n' > /etc/cheip/update.json
+printf '{"manifest":"https://raw.githubusercontent.com/Kyoto-v1/j2pro-port/main/ota/stable/manifest.json"}\n' > /etc/cheip/update.json
 install -m 755 j2-update /usr/libexec/cheip/j2-update
 install -m 755 cheip-helper-debian /usr/libexec/cheip/cheip-helper
 command -v openssl >/dev/null || apt-get install -y openssl
